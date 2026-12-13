@@ -18,7 +18,7 @@
     } else if (/^861\d{10}$/.test(digits)) {
       digits = digits.slice(2);
     }
-    return digits.slice(0, 11);
+    return digits;
   }
 
   function isValidPlate(value) {

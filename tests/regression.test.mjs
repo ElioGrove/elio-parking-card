@@ -152,7 +152,7 @@ test('normalizes ordinary and new-energy plates (including U+2022 bullet); avoid
 test('normalizes pasted +86 and formatted phone numbers without truncating prematurely', () => {
   const indexHtml = readPublic('index.html');
   const maxLengthMatch = indexHtml.match(/id="phoneNumber"[^>]*maxlength="(\d+)"/);
-  assert.ok(maxLengthMatch && Number(maxLengthMatch[1]) >= 20, 'phoneNumber maxlength must allow pasted +86 formats');
+  assert.equal(maxLengthMatch, null, 'validate the entire pasted number before enabling QR actions');
 
   const p = page('index.html');
   for (const phone of ['+86 138-0013-8000', '+8613800138000', '0086 138 0013 8000', '138 0013 8000']) {
@@ -162,10 +162,13 @@ test('normalizes pasted +86 and formatted phone numbers without truncating prema
     assert.equal(p.get('phoneNumberError').textContent, '');
   }
 
-  // Overlong +86 numbers must not be silently truncated into a valid 11-digit phone number.
-  p.fill('京A88888', '+86 138-0013-80001');
-  assert.equal(p.get('downloadButton').disabled, true);
-  assert.equal(p.get('phoneNumberError').textContent, '请输入 11 位中国大陆手机号');
+  for (const phone of ['138001380001', '+86 138-0013-80001', '13800138000 13900139000']) {
+    p.fill('京A88888', phone);
+    assert.equal(p.get('phoneNumber').value, phone.replace(/\D/g, ''));
+    assert.equal(p.get('downloadButton').disabled, true);
+    assert.ok(!p.get('previewLink').getAttribute('href'));
+    assert.equal(p.get('phoneNumberError').textContent, '请输入 11 位中国大陆手机号');
+  }
 });
 
 test('overlong plates are rejected rather than silently changing identity', () => {
