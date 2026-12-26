@@ -16,6 +16,7 @@ function page(file, search = '', options = {}) {
   let generated = 0;
   let downloads = 0;
   let focusedId = null;
+  const pendingImages = [];
 
   function element(tagName = 'DIV', id = '') {
     const attributes = new Map();
@@ -78,13 +79,28 @@ function page(file, search = '', options = {}) {
     generated++;
     if (qrFailure) throw new Error('Too long data');
     target.setAttribute('title', 'sensitive URL');
-    target.appendChild(element('CANVAS'));
+    const node = element(options.qrTag || 'CANVAS');
+    if ((options.qrTag || 'CANVAS') === 'IMG') {
+      node.src = 'data:image/png;base64,qr';
+    }
+    target.appendChild(node);
   }
   QRCode.CorrectLevel = { H: 2 };
+
+  class MockImage {
+    set src(value) {
+      this._src = value;
+      pendingImages.push(this);
+    }
+    get src() {
+      return this._src;
+    }
+  }
 
   const context = vm.createContext({
     document,
     QRCode,
+    Image: MockImage,
     URL,
     URLSearchParams,
     navigator: { userAgent: options.userAgent || 'Mozilla/5.0 Chrome/130.0' },
@@ -117,6 +133,7 @@ function page(file, search = '', options = {}) {
     count: () => generated,
     downloads: () => downloads,
     focused: () => focusedId,
+    pendingImages,
     triggerInput() {
       document.getElementById('plateNumber').listeners.input();
     },
@@ -231,6 +248,37 @@ test('exports recover from errors and discard a stale asynchronous download', as
   p.fill('京A88888');
   await p.get('downloadButton').listeners.click();
   assert.equal(p.downloads(), 1);
+});
+
+test('stale async export failure does not overwrite current qrStatus after reset or input change', async () => {
+  const p = page('index.html', '', { qrTag: 'IMG' });
+  p.fill('京A88888');
+
+  const staleAfterReset = p.get('downloadButton').listeners.click();
+  assert.equal(p.pendingImages.length, 1);
+  p.get('resetButton').listeners.click();
+  const statusAfterReset = p.get('qrStatus').textContent;
+  p.pendingImages.shift().onerror(new Error('Image load failed'));
+  await staleAfterReset;
+  assert.equal(p.get('qrStatus').textContent, statusAfterReset);
+  assert.equal(p.get('downloadButton').disabled, true);
+
+  p.fill('京A88888');
+  const staleAfterChange = p.get('downloadButton').listeners.click();
+  assert.equal(p.pendingImages.length, 1);
+  p.fill('粤B123456');
+  const statusAfterChange = p.get('qrStatus').textContent;
+  p.pendingImages.shift().onerror(new Error('Image load failed'));
+  await staleAfterChange;
+  assert.equal(p.get('qrStatus').textContent, statusAfterChange);
+  assert.equal(p.get('downloadButton').disabled, false);
+
+  const activeFailure = p.get('downloadButton').listeners.click();
+  assert.equal(p.pendingImages.length, 1);
+  p.pendingImages.shift().onerror(new Error('Image load failed'));
+  await activeFailure;
+  assert.match(p.get('qrStatus').textContent, /下载失败/);
+  assert.equal(p.get('downloadButton').disabled, false);
 });
 
 test('WeChat browser download shows accessible long-press save modal instead of silent download', async () => {

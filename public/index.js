@@ -289,7 +289,9 @@
       link.click();
       document.body.removeChild(link);
     } catch (error) {
-      qrStatus.textContent = '下载失败，请重试或使用浏览器保存二维码图片。';
+      if (sourceUrl && lastUrl === sourceUrl) {
+        qrStatus.textContent = '下载失败，请重试或使用浏览器保存二维码图片。';
+      }
     } finally {
       downloadButton.disabled = !lastUrl;
     }
